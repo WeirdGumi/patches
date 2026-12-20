@@ -1,7 +1,7 @@
 From 914a6d53c10ba2218a09625c348864c135c5754a Mon Sep 17 00:00:00 2001
 From: David Yang <mmyangfl@gmail.com>
 Date: Fri, 23 Oct 2026 07:50:47 +0800
-Subject: [PATCH 2/3] net: hix5hd2: keep a fixed link off the MDIO child scan
+Subject: [PATCH 2/5] net: hix5hd2: keep a fixed link off the MDIO child scan
 
 A node that declares a fixed link has no PHY address, yet
 of_mdiobus_register() treated every child without a reg property as a

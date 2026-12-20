@@ -42,7 +42,7 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 
 --- a/drivers/media/platform/hisilicon/Kconfig
 +++ b/drivers/media/platform/hisilicon/Kconfig
-@@ -39,3 +39,20 @@ config VIDEO_HISTB_JPGE
+@@ -41,3 +41,20 @@ config VIDEO_HISTB_JPGE
  
  	  To compile this driver as a module, choose M here: the module will be
  	  called histb-jpge.

@@ -14,7 +14,7 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 
 --- a/arch/arm/mach-hisi/Kconfig
 +++ b/arch/arm/mach-hisi/Kconfig
-@@ -65,6 +65,17 @@ config ARCH_HI3716CV200
+@@ -66,6 +66,17 @@ config ARCH_HI3716CV200
  	  written and never counts, and the per-CPU clock events come from the
  	  SP804 channels instead.
  

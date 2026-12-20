@@ -16,7 +16,7 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 
 --- a/MAINTAINERS
 +++ b/MAINTAINERS
-@@ -12233,6 +12233,14 @@ S:	Maintained
+@@ -12222,6 +12222,14 @@ S:	Maintained
  F:	Documentation/devicetree/bindings/pwm/hisilicon,hi3798cv200-pwm.yaml
  F:	drivers/pwm/pwm-histb.c
  

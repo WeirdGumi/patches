@@ -1,7 +1,7 @@
 From cde0cf007a912ce8168d7bc03736bce8712fb1a4 Mon Sep 17 00:00:00 2001
 From: David Yang <mmyangfl@gmail.com>
 Date: Wed, 21 Oct 2026 18:10:17 +0800
-Subject: [PATCH 3/4] ARM: hisi: bring up the second Cortex-A9 on Hi3716CV200
+Subject: [PATCH 3/3] ARM: hisi: bring up the second Cortex-A9 on Hi3716CV200
 
 The Hi3716CV200 is a two Cortex-A9 part with no PSCI and no power
 controller firmware, and its cpu1 is held at boot.

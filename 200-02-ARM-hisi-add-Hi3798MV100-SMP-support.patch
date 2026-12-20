@@ -1,7 +1,7 @@
 From d5ac049f436d26a8a17e9b35c15eeae8fd6c2146 Mon Sep 17 00:00:00 2001
 From: David Yang <mmyangfl@gmail.com>
 Date: Mon, 5 Oct 2026 04:22:54 +0800
-Subject: [PATCH 2/4] ARM: hisi: add Hi3798MV100 SMP support
+Subject: [PATCH 2/3] ARM: hisi: add Hi3798MV100 SMP support
 
 The Hi3798MV100 is a four Cortex-A7 ARMv7 part with no PSCI and no power
 controller firmware, so the kernel brings the secondary cores up itself.

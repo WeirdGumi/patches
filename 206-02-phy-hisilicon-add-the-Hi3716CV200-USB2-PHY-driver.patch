@@ -32,7 +32,7 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
  
 +config PHY_HI3716CV200_USB2
 +	tristate "Hi3716CV200 USB2 PHY support"
-+	depends on ARCH_HI3716CV200 && OF && HAS_IOMEM
++	depends on ARCH_HIX5HD2 && OF && HAS_IOMEM
 +	select GENERIC_PHY
 +	help
 +	  Enable this to support the three USB2 PHY ports of the HiSilicon

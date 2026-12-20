@@ -23,7 +23,7 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 
 --- a/MAINTAINERS
 +++ b/MAINTAINERS
-@@ -12194,6 +12194,14 @@ S:	Maintained
+@@ -12183,6 +12183,14 @@ S:	Maintained
  F:	Documentation/devicetree/bindings/mfd/hisilicon,hi6421-spmi-pmic.yaml
  F:	drivers/mfd/hi6421-spmi-pmic.c
  

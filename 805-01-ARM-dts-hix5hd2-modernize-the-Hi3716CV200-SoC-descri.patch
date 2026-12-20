@@ -1,62 +1,100 @@
-From 14ebe24e13f92b3a9d0ec11cce76fd3299c3d92a Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: David Yang <mmyangfl@gmail.com>
-Date: Wed, 21 Oct 2026 14:36:43 +0800
-Subject: [PATCH 1/3] ARM: dts: hisilicon: describe the Hi3716CV200 SoC
+Subject: [PATCH 1/2] ARM: dts: hix5hd2: modernize the Hi3716CV200 SoC description
 
-The Hi3716CV200 has no mainline description. The parts that carry no
-peripheral are the two Cortex-A9 cores, the SCU, the GIC on the
-simple-bus SoC, SYS_CTRL, the syscon-reboot cell, the PMU overflow line
-on PPI 6 and the PL310 that every boot leaves disabled, and the clk_3m,
-clk_83p3m and clk_i2c100m sources are left to the CRG provider, which
-registers them itself.
+The hix5hd2 dtsi has described this part since the family got its
+name (12aae3097454 "ARM: debug: Rename Hi3716 to HIX5HD2", for the
+Hi3716 STB line), but the description still stands in the 2014
+binding world: the CLK_OF_DECLARE clock driver, consumers gated on
+its enum clocks, and no reset controller.
 
-The peripherals whose drivers are ahead of this change join them: the
-CRG with the SP804 cells, the SP805 dog and the five PL011 ports, the
-PL061 banks, the I2C adapters and the SSPs, the IR receiver and the
-TRNG, the USB2 ports and the SATA PHY, the NAND and MMC hosts, the two
-GMAC ports, the Mali-400 GPU, the JPEG pair and the video codecs, and
-the display channel with the SiI9134 transmitter, the AIAO block, the
-internal DAC and the sound card.
+Rewrite the SoC description from the vendor board description of the
+part. The CRG at 0xf8a22000 provides the gates and the reset cells,
+the GMAC core/interface reset pairs included. The Cortex-A9 private
+timer is dropped: it keeps its value written and never counts on this
+part, and the per-CPU tick comes from the per-CPU SP804 instead. The
+node set is the one the AR513W board proves.
 
-The CPU cluster scales through the CRG mux and one rail per board: the
-OPP table is family-level, but the converters that turn the PMOC PWM
-cells into the rails and each CPU's cpu-supply are board facts and live
-in the board files.
+The dkb board follows the two renames its references take (the L2
+phandle, the SATA node) and keeps its own smp enable-method; its cpu
+nodes gain the OPP table the part carries.
 
-Describe the SoC, leaving most blocks disabled for the board to switch
-on.
+The legacy "hisilicon,hix5hd2-clock" driver loses its only DT user;
+a following patch removes it.
 
 Signed-off-by: David Yang <mmyangfl@gmail.com>
 ---
- arch/arm/boot/dts/hisilicon/hi3716cv200.dtsi | 1390 ++++++++++++++++++
- 1 file changed, 1390 insertions(+)
- create mode 100644 arch/arm/boot/dts/hisilicon/hi3716cv200.dtsi
-
---- /dev/null
-+++ b/arch/arm/boot/dts/hisilicon/hi3716cv200.dtsi
-@@ -0,0 +1,1390 @@
-+// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
-+/*
-+ * HiSilicon Hi3716CV200 (2x Cortex-A9, 32-bit).
-+ */
-+
+--- a/arch/arm/boot/dts/hisilicon/hisi-x5hd2-dkb.dts
++++ b/arch/arm/boot/dts/hisilicon/hisi-x5hd2-dkb.dts
+@@ -24,14 +24,14 @@
+ 			compatible = "arm,cortex-a9";
+ 			device_type = "cpu";
+ 			reg = <0>;
+-			next-level-cache = <&l2>;
++			next-level-cache = <&L2>;
+ 		};
+ 
+ 		cpu@1 {
+ 			compatible = "arm,cortex-a9";
+ 			device_type = "cpu";
+ 			reg = <1>;
+-			next-level-cache = <&l2>;
++			next-level-cache = <&L2>;
+ 		};
+ 	};
+ 
+@@ -77,7 +77,7 @@
+ 	};
+ };
+ 
+-&ahci {
++&sata {
+ 	phys = <&sata_phy>;
+ 	phy-names = "sata-phy";
+ };
+--- a/arch/arm/boot/dts/hisilicon/hisi-x5hd2.dtsi
++++ b/arch/arm/boot/dts/hisilicon/hisi-x5hd2.dtsi
+@@ -1,558 +1,1431 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ /*
++ * HiSilicon HIX5HD2 family, Hi3716CV200 (2x Cortex-A9, 32-bit).
++ *
+  * Copyright (c) 2013-2014 Linaro Ltd.
+  * Copyright (c) 2013-2014 HiSilicon Limited.
++ * Copyright (c) 2026 David Yang <mmyangfl@gmail.com>
++ *
++ * The node set is the one the AR513W board proves, taken from the vendor board
++ * description for this part. Gates and resets come from the CRG at 0xf8a22000;
++ * sources with no documented PLL encoding are fixed clocks.
+  */
+ 
+-#include <dt-bindings/clock/hix5hd2-clock.h>
 +#include <dt-bindings/clock/hisilicon,hi3716cv200-crg.h>
 +#include <dt-bindings/interrupt-controller/arm-gic.h>
 +#include <dt-bindings/interrupt-controller/irq.h>
-+
-+/ {
+ 
+ / {
 +	model = "HiSilicon Hi3716CV200";
 +	compatible = "hisilicon,hi3716cv200";
-+	#address-cells = <1>;
-+	#size-cells = <1>;
-+
+ 	#address-cells = <1>;
+ 	#size-cells = <1>;
+ 
+-	aliases {
+-		serial0 = &uart0;
 +	xtal24mhz: xtal24mhz {
 +		compatible = "fixed-clock";
 +		#clock-cells = <0>;
 +		clock-frequency = <24000000>;
 +		clock-output-names = "clk24M";
-+	};
-+
+ 	};
+ 
+-	gic: interrupt-controller@f8a01000 {
+-		compatible = "arm,cortex-a9-gic";
+-		#interrupt-cells = <3>;
+-		#address-cells = <0>;
+-		interrupt-controller;
+-		/* gic dist base, gic cpu base */
+-		reg = <0xf8a01000 0x1000>, <0xf8a00100 0x100>;
 +	/*
 +	 * The fixed sources (clk_3m, clk_83p3m, clk_i2c100m) are registered by
 +	 * the CRG provider, not here: a bit group reaches its source through a
@@ -68,8 +106,9 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 +	memory@0 {
 +		device_type = "memory";
 +		reg = <0x0 0x40000000>;
-+	};
-+
+ 	};
+ 
+-	soc {
 +	/*
 +	 * Not a child of the soc bus: every child of a simple-bus has to be
 +	 * addressable through its parent's ranges, and this node has no address
@@ -84,9 +123,397 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 +	};
 +
 +	cpus {
-+		#address-cells = <1>;
+ 		#address-cells = <1>;
+-		#size-cells = <1>;
+-		compatible = "simple-bus";
+-		interrupt-parent = <&gic>;
+-		ranges = <0 0xf8000000 0x8000000>;
 +		#size-cells = <0>;
-+
+ 
+-		amba-bus {
+-			#address-cells = <1>;
+-			#size-cells = <1>;
+-			compatible = "simple-bus";
+-			ranges;
+-
+-			timer0: timer@2000 {
+-				compatible = "arm,sp804", "arm,primecell";
+-				reg = <0x00002000 0x1000>;
+-				/* timer00 & timer01 */
+-				interrupts = <0 24 4>;
+-				clocks = <&clock HIX5HD2_FIXED_24M>;
+-				status = "disabled";
+-			};
+-
+-			timer1: timer@a29000 {
+-				/*
+-				 * Only used in NORMAL state, not available ins
+-				 * SLOW or DOZE state.
+-				 * The rate is fixed in 24MHz.
+-				 */
+-				compatible = "arm,sp804", "arm,primecell";
+-				reg = <0x00a29000 0x1000>;
+-				/* timer10 & timer11 */
+-				interrupts = <0 25 4>;
+-				clocks = <&clock HIX5HD2_FIXED_24M>;
+-				status = "disabled";
+-			};
+-
+-			timer2: timer@a2a000 {
+-				compatible = "arm,sp804", "arm,primecell";
+-				reg = <0x00a2a000 0x1000>;
+-				/* timer20 & timer21 */
+-				interrupts = <0 26 4>;
+-				clocks = <&clock HIX5HD2_FIXED_24M>;
+-				status = "disabled";
+-			};
+-
+-			timer3: timer@a2b000 {
+-				compatible = "arm,sp804", "arm,primecell";
+-				reg = <0x00a2b000 0x1000>;
+-				/* timer30 & timer31 */
+-				interrupts = <0 27 4>;
+-				clocks = <&clock HIX5HD2_FIXED_24M>;
+-				status = "disabled";
+-			};
+-
+-			timer4: timer@a81000 {
+-				compatible = "arm,sp804", "arm,primecell";
+-				reg = <0x00a81000 0x1000>;
+-				/* timer30 & timer31 */
+-				interrupts = <0 28 4>;
+-				clocks = <&clock HIX5HD2_FIXED_24M>;
+-				status = "disabled";
+-			};
+-
+-			uart0: serial@b00000 {
+-				compatible = "arm,pl011", "arm,primecell";
+-				reg = <0x00b00000 0x1000>;
+-				interrupts = <0 49 4>;
+-				clocks = <&clock HIX5HD2_FIXED_83M>, <&clock HIX5HD2_FIXED_83M>;
+-				clock-names = "uartclk", "apb_pclk";
+-				status = "disabled";
+-			};
+-
+-			uart1: serial@6000 {
+-				compatible = "arm,pl011", "arm,primecell";
+-				reg = <0x00006000 0x1000>;
+-				interrupts = <0 50 4>;
+-				clocks = <&clock HIX5HD2_FIXED_83M>, <&clock HIX5HD2_FIXED_83M>;
+-				clock-names = "uartclk", "apb_pclk";
+-				status = "disabled";
+-			};
+-
+-			uart2: serial@b02000 {
+-				compatible = "arm,pl011", "arm,primecell";
+-				reg = <0x00b02000 0x1000>;
+-				interrupts = <0 51 4>;
+-				clocks = <&clock HIX5HD2_FIXED_83M>, <&clock HIX5HD2_FIXED_83M>;
+-				clock-names = "uartclk", "apb_pclk";
+-				status = "disabled";
+-			};
+-
+-			uart3: serial@b03000 {
+-				compatible = "arm,pl011", "arm,primecell";
+-				reg = <0x00b03000 0x1000>;
+-				interrupts = <0 52 4>;
+-				clocks = <&clock HIX5HD2_FIXED_83M>, <&clock HIX5HD2_FIXED_83M>;
+-				clock-names = "uartclk", "apb_pclk";
+-				status = "disabled";
+-			};
+-
+-			uart4: serial@b04000 {
+-				compatible = "arm,pl011", "arm,primecell";
+-				reg = <0xb04000 0x1000>;
+-				interrupts = <0 53 4>;
+-				clocks = <&clock HIX5HD2_FIXED_83M>, <&clock HIX5HD2_FIXED_83M>;
+-				clock-names = "uartclk", "apb_pclk";
+-				status = "disabled";
+-			};
+-
+-			gpio0: gpio@b20000 {
+-				compatible = "arm,pl061", "arm,primecell";
+-				reg = <0xb20000 0x1000>;
+-				interrupts = <0 108 0x4>;
+-				gpio-controller;
+-				#gpio-cells = <2>;
+-				clocks = <&clock HIX5HD2_FIXED_100M>;
+-				clock-names = "apb_pclk";
+-				interrupt-controller;
+-				#interrupt-cells = <2>;
+-				status = "disabled";
+-			};
+-
+-			gpio1: gpio@b21000 {
+-				compatible = "arm,pl061", "arm,primecell";
+-				reg = <0xb21000 0x1000>;
+-				interrupts = <0 109 0x4>;
+-				gpio-controller;
+-				#gpio-cells = <2>;
+-				clocks = <&clock HIX5HD2_FIXED_100M>;
+-				clock-names = "apb_pclk";
+-				interrupt-controller;
+-				#interrupt-cells = <2>;
+-				status = "disabled";
+-			};
+-
+-			gpio2: gpio@b22000 {
+-				compatible = "arm,pl061", "arm,primecell";
+-				reg = <0xb22000 0x1000>;
+-				interrupts = <0 110 0x4>;
+-				gpio-controller;
+-				#gpio-cells = <2>;
+-				clocks = <&clock HIX5HD2_FIXED_100M>;
+-				clock-names = "apb_pclk";
+-				interrupt-controller;
+-				#interrupt-cells = <2>;
+-				status = "disabled";
+-			};
+-
+-			gpio3: gpio@b23000 {
+-				compatible = "arm,pl061", "arm,primecell";
+-				reg = <0xb23000 0x1000>;
+-				interrupts = <0 111 0x4>;
+-				gpio-controller;
+-				#gpio-cells = <2>;
+-				clocks = <&clock HIX5HD2_FIXED_100M>;
+-				clock-names = "apb_pclk";
+-				interrupt-controller;
+-				#interrupt-cells = <2>;
+-				status = "disabled";
+-			};
+-
+-			gpio4: gpio@b24000 {
+-				compatible = "arm,pl061", "arm,primecell";
+-				reg = <0xb24000 0x1000>;
+-				interrupts = <0 112 0x4>;
+-				gpio-controller;
+-				#gpio-cells = <2>;
+-				clocks = <&clock HIX5HD2_FIXED_100M>;
+-				clock-names = "apb_pclk";
+-				interrupt-controller;
+-				#interrupt-cells = <2>;
+-				status = "disabled";
+-			};
+-
+-			gpio5: gpio@4000 {
+-				compatible = "arm,pl061", "arm,primecell";
+-				reg = <0x004000 0x1000>;
+-				interrupts = <0 113 0x4>;
+-				gpio-controller;
+-				#gpio-cells = <2>;
+-				clocks = <&clock HIX5HD2_FIXED_100M>;
+-				clock-names = "apb_pclk";
+-				interrupt-controller;
+-				#interrupt-cells = <2>;
+-				status = "disabled";
+-			};
+-
+-			gpio6: gpio@b26000 {
+-				compatible = "arm,pl061", "arm,primecell";
+-				reg = <0xb26000 0x1000>;
+-				interrupts = <0 114 0x4>;
+-				gpio-controller;
+-				#gpio-cells = <2>;
+-				clocks = <&clock HIX5HD2_FIXED_100M>;
+-				clock-names = "apb_pclk";
+-				interrupt-controller;
+-				#interrupt-cells = <2>;
+-				status = "disabled";
+-			};
+-
+-			gpio7: gpio@b27000 {
+-				compatible = "arm,pl061", "arm,primecell";
+-				reg = <0xb27000 0x1000>;
+-				interrupts = <0 115 0x4>;
+-				gpio-controller;
+-				#gpio-cells = <2>;
+-				clocks = <&clock HIX5HD2_FIXED_100M>;
+-				clock-names = "apb_pclk";
+-				interrupt-controller;
+-				#interrupt-cells = <2>;
+-				status = "disabled";
+-			};
+-
+-			gpio8: gpio@b28000 {
+-				compatible = "arm,pl061", "arm,primecell";
+-				reg = <0xb28000 0x1000>;
+-				interrupts = <0 116 0x4>;
+-				gpio-controller;
+-				#gpio-cells = <2>;
+-				clocks = <&clock HIX5HD2_FIXED_100M>;
+-				clock-names = "apb_pclk";
+-				interrupt-controller;
+-				#interrupt-cells = <2>;
+-				status = "disabled";
+-			};
+-
+-			gpio9: gpio@b29000 {
+-				compatible = "arm,pl061", "arm,primecell";
+-				reg = <0xb29000 0x1000>;
+-				interrupts = <0 117 0x4>;
+-				gpio-controller;
+-				#gpio-cells = <2>;
+-				clocks = <&clock HIX5HD2_FIXED_100M>;
+-				clock-names = "apb_pclk";
+-				interrupt-controller;
+-				#interrupt-cells = <2>;
+-				status = "disabled";
+-			};
+-
+-			gpio10: gpio@b2a000 {
+-				compatible = "arm,pl061", "arm,primecell";
+-				reg = <0xb2a000 0x1000>;
+-				interrupts = <0 118 0x4>;
+-				gpio-controller;
+-				#gpio-cells = <2>;
+-				clocks = <&clock HIX5HD2_FIXED_100M>;
+-				clock-names = "apb_pclk";
+-				interrupt-controller;
+-				#interrupt-cells = <2>;
+-				status = "disabled";
+-			};
+-
+-			gpio11: gpio@b2b000 {
+-				compatible = "arm,pl061", "arm,primecell";
+-				reg = <0xb2b000 0x1000>;
+-				interrupts = <0 119 0x4>;
+-				gpio-controller;
+-				#gpio-cells = <2>;
+-				clocks = <&clock HIX5HD2_FIXED_100M>;
+-				clock-names = "apb_pclk";
+-				interrupt-controller;
+-				#interrupt-cells = <2>;
+-				status = "disabled";
+-			};
+-
+-			gpio12: gpio@b2c000 {
+-				compatible = "arm,pl061", "arm,primecell";
+-				reg = <0xb2c000 0x1000>;
+-				interrupts = <0 120 0x4>;
+-				gpio-controller;
+-				#gpio-cells = <2>;
+-				clocks = <&clock HIX5HD2_FIXED_100M>;
+-				clock-names = "apb_pclk";
+-				interrupt-controller;
+-				#interrupt-cells = <2>;
+-				status = "disabled";
+-			};
+-
+-			gpio13: gpio@b2d000 {
+-				compatible = "arm,pl061", "arm,primecell";
+-				reg = <0xb2d000 0x1000>;
+-				interrupts = <0 121 0x4>;
+-				gpio-controller;
+-				#gpio-cells = <2>;
+-				clocks = <&clock HIX5HD2_FIXED_100M>;
+-				clock-names = "apb_pclk";
+-				interrupt-controller;
+-				#interrupt-cells = <2>;
+-				status = "disabled";
+-			};
+-
+-			gpio14: gpio@b2e000 {
+-				compatible = "arm,pl061", "arm,primecell";
+-				reg = <0xb2e000 0x1000>;
+-				interrupts = <0 122 0x4>;
+-				gpio-controller;
+-				#gpio-cells = <2>;
+-				clocks = <&clock HIX5HD2_FIXED_100M>;
+-				clock-names = "apb_pclk";
+-				interrupt-controller;
+-				#interrupt-cells = <2>;
+-				status = "disabled";
+-			};
+-
+-			gpio15: gpio@b2f000 {
+-				compatible = "arm,pl061", "arm,primecell";
+-				reg = <0xb2f000 0x1000>;
+-				interrupts = <0 123 0x4>;
+-				gpio-controller;
+-				#gpio-cells = <2>;
+-				clocks = <&clock HIX5HD2_FIXED_100M>;
+-				clock-names = "apb_pclk";
+-				interrupt-controller;
+-				#interrupt-cells = <2>;
+-				status = "disabled";
+-			};
+-
+-			gpio16: gpio@b30000 {
+-				compatible = "arm,pl061", "arm,primecell";
+-				reg = <0xb30000 0x1000>;
+-				interrupts = <0 124 0x4>;
+-				gpio-controller;
+-				#gpio-cells = <2>;
+-				clocks = <&clock HIX5HD2_FIXED_100M>;
+-				clock-names = "apb_pclk";
+-				interrupt-controller;
+-				#interrupt-cells = <2>;
+-				status = "disabled";
+-			};
+-
+-			gpio17: gpio@b31000 {
+-				compatible = "arm,pl061", "arm,primecell";
+-				reg = <0xb31000 0x1000>;
+-				interrupts = <0 125 0x4>;
+-				gpio-controller;
+-				#gpio-cells = <2>;
+-				clocks = <&clock HIX5HD2_FIXED_100M>;
+-				clock-names = "apb_pclk";
+-				interrupt-controller;
+-				#interrupt-cells = <2>;
+-				status = "disabled";
+-			};
+-
+-			wdt0: watchdog@a2c000 {
+-				compatible = "arm,sp805", "arm,primecell";
+-				arm,primecell-periphid = <0x00141805>;
+-				reg = <0xa2c000 0x1000>;
+-				interrupts = <0 29 4>;
+-				clocks = <&clock HIX5HD2_WDG0_RST>,
+-					 <&clock HIX5HD2_WDG0_RST>;
+-				clock-names = "wdog_clk", "apb_pclk";
+-			};
+-		};
+-
+-		local_timer@a00600 {
+-			compatible = "arm,cortex-a9-twd-timer";
+-			reg = <0x00a00600 0x20>;
+-			interrupts = <1 13 0xf01>;
+-		};
+-
+-		l2: cache-controller {
+-			compatible = "arm,pl310-cache";
+-			reg = <0x00a10000 0x100000>;
+-			interrupts = <0 15 4>;
+-			cache-unified;
+-			cache-level = <2>;
+-		};
+-
+-		sysctrl: system-controller@0 {
+-			compatible = "hisilicon,sysctrl", "syscon";
+-			reg = <0x00000000 0x1000>;
+-		};
+-
+-		reboot {
+-			compatible = "syscon-reboot";
+-			regmap = <&sysctrl>;
+-			offset = <0x4>;
+-			mask = <0xdeadbeef>;
+-		};
+-
+-		cpuctrl@a22000 {
+-			compatible = "hisilicon,cpuctrl";
+-			#address-cells = <1>;
+-			#size-cells = <1>;
+-			reg = <0x00a22000 0x2000>;
+-			ranges = <0 0x00a22000 0x2000>;
+-
+-			clock: clock@0 {
+-				compatible = "hisilicon,hix5hd2-clock";
+-				reg = <0 0x2000>;
+-				#clock-cells = <1>;
+-			};
 +		cpu0: cpu@0 {
 +			compatible = "arm,cortex-a9";
 +			device_type = "cpu";
@@ -102,9 +529,17 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 +			reg = <1>;
 +			enable-method = "hisilicon,hi3716cv200-smp";
 +			operating-points-v2 = <&cpu_opp_table>;
-+		};
+ 		};
 +	};
-+
+ 
+-		/* unremovable emmc as mmcblk0 */
+-		mmc: mmc@1830000 {
+-			compatible = "snps,dw-mshc";
+-			reg = <0x1830000 0x1000>;
+-			interrupts = <0 35 4>;
+-			clocks = <&clock HIX5HD2_MMC_CIU_RST>,
+-				 <&clock HIX5HD2_MMC_BIU_CLK>;
+-			clock-names = "biu", "ciu";
 +	/*
 +	 * The cluster shares one clock and one rail, so both CPUs take a single
 +	 * shared table. The voltages are the vendor's per-OPP upper bounds --
@@ -142,9 +577,17 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 +		opp-1200000000 {
 +			opp-hz = /bits/ 64 <1200000000>;
 +			opp-microvolt = <1300000>;
-+		};
+ 		};
 +	};
-+
+ 
+-		sd: mmc@1820000 {
+-			compatible = "snps,dw-mshc";
+-			reg = <0x1820000 0x1000>;
+-			interrupts = <0 34 4>;
+-			clocks = <&clock HIX5HD2_SD_CIU_RST>,
+-				 <&clock HIX5HD2_SD_BIU_CLK>;
+-			clock-names = "biu", "ciu";
+-		};
 +	/*
 +	 * The Cortex-A9 performance monitors: one PPI 6 overflow line shared by
 +	 * both CPUs, so the affinity pair names them.
@@ -160,13 +603,19 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 +		interrupt-affinity = <&cpu0>, <&cpu1>;
 +		/*
 +		 * The board is booted by the vendor fastboot with no
-+		 * trusted-firmware layer, so the kernel runs in secure SVC: the
-+		 * SDER access this property enables executes without trapping,
-+		 * and SDER reads back with SUNIDEN set.
++		 * trusted-firmware layer, so the kernel runs in secure SVC: the SDER
++		 * access this property enables executes without trapping, and SDER
++		 * reads back with SUNIDEN set.
 +		 */
 +		secure-reg-access;
 +	};
-+
+ 
+-		gmac0: ethernet@1840000 {
+-			compatible = "hisilicon,hix5hd2-gmac", "hisilicon,hisi-gmac-v1";
+-			reg = <0x1840000 0x1000>,<0x184300c 0x4>;
+-			interrupts = <0 71 4>;
+-			clocks = <&clock HIX5HD2_MAC0_CLK>;
+-			clock-names = "mac_core";
 +	/*
 +	 * The A9 MPCore private peripheral region: SCU at offset 0 of it, the
 +	 * GIC cpu interface at 0x100 (already described under the gic node).
@@ -180,12 +629,13 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 +
 +	/*
 +	 * The integrated L2C-310 at 0xf8a10000: CacheID 0x410000C9 (PL310
-+	 * r3p2), CacheType 0x9e240240, AuxCtrl 0x00000000 -- every boot, vendor
-+	 * and ours, leaves the controller disabled with only its clock up
-+	 * (CRG20 bit 4 l2_clkoff_sys = 0). No interrupt is described because
-+	 * the combi IRQ wiring is unknown and the l2x0 driver does not need
-+	 * one; there is no word here to copy the aux settings from, so the
-+	 * driver reset defaults apply.
++	 * r3p2), CacheType 0x9e240240, AuxCtrl 0x00000000 -- every boot,
++	 * vendor and ours, leaves the controller disabled with only its clock
++	 * up (CRG20 bit 4 l2_clkoff_sys = 0). No interrupt is described
++	 * because the combi IRQ wiring is unknown and the l2x0 driver does
++	 * not need one; the vendor kernels run with CONFIG_CACHE_L2X0 unset,
++	 * so there is no vendor register word to copy the aux settings from
++	 * and the driver reset defaults apply.
 +	 */
 +	L2: cache-controller@f8a10000 {
 +		compatible = "arm,pl310-cache";
@@ -352,9 +802,15 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 +			clocks = <&crg HI3716CV200_UART1_CLK>,
 +				 <&crg HI3716CV200_UART1_CLK>;
 +			clock-names = "uartclk", "apb_pclk";
-+			status = "disabled";
-+		};
-+
+ 			status = "disabled";
+ 		};
+ 
+-		gmac1: ethernet@1841000 {
+-			compatible = "hisilicon,hix5hd2-gmac", "hisilicon,hisi-gmac-v1";
+-			reg = <0x1841000 0x1000>,<0x1843010 0x4>;
+-			interrupts = <0 72 4>;
+-			clocks = <&clock HIX5HD2_MAC1_CLK>;
+-			clock-names = "mac_core";
 +		uart2: serial@f8b02000 {
 +			compatible = "arm,pl011", "arm,primecell";
 +			reg = <0xf8b02000 0x1000>;
@@ -362,9 +818,14 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 +			clocks = <&crg HI3716CV200_UART2_CLK>,
 +				 <&crg HI3716CV200_UART2_CLK>;
 +			clock-names = "uartclk", "apb_pclk";
-+			status = "disabled";
-+		};
-+
+ 			status = "disabled";
+ 		};
+ 
+-		usb0: usb@1890000 {
+-			compatible = "generic-ehci";
+-			reg = <0x1890000 0x1000>;
+-			interrupts = <0 66 4>;
+-			clocks = <&clock HIX5HD2_USB_CLK>;
 +		uart3: serial@f8b03000 {
 +			compatible = "arm,pl011", "arm,primecell";
 +			reg = <0xf8b03000 0x1000>;
@@ -373,8 +834,13 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 +				 <&crg HI3716CV200_UART3_CLK>;
 +			clock-names = "uartclk", "apb_pclk";
 +			status = "disabled";
-+		};
-+
+ 		};
+ 
+-		usb1: usb@1880000 {
+-			compatible = "generic-ohci";
+-			reg = <0x1880000 0x1000>;
+-			interrupts = <0 67 4>;
+-			clocks = <&clock HIX5HD2_USB_CLK>;
 +		uart4: serial@f8b04000 {
 +			compatible = "arm,pl011", "arm,primecell";
 +			reg = <0xf8b04000 0x1000>;
@@ -383,8 +849,11 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 +				 <&crg HI3716CV200_UART4_CLK>;
 +			clock-names = "uartclk", "apb_pclk";
 +			status = "disabled";
-+		};
-+
+ 		};
+ 
+-		peripheral_ctrl: syscon@a20000 {
+-			compatible = "hisilicon,peri-subctrl", "syscon";
+-			reg = <0xa20000 0x1000>;
 +		/*
 +		 * The GPIO banks are genuine ARM PL061 PrimeCells, so the
 +		 * in-tree driver is the whole port -- no new code. Measured on
@@ -687,8 +1156,14 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 +			clock-frequency = <400000>;
 +			#address-cells = <1>;
 +			#size-cells = <0>;
-+		};
-+
+ 		};
+ 
+-		sata_phy: phy@1900000 {
+-			compatible = "hisilicon,hix5hd2-sata-phy";
+-			reg = <0x1900000 0x10000>;
+-			#phy-cells = <0>;
+-			hisilicon,peripheral-syscon = <&peripheral_ctrl>;
+-			hisilicon,power-reg = <0x8 10>;
 +		i2c1: i2c@f8b11000 {
 +			compatible = "hisilicon,hix5hd2-i2c";
 +			reg = <0xf8b11000 0x1000>;
@@ -697,8 +1172,13 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 +			clock-frequency = <400000>;
 +			#address-cells = <1>;
 +			#size-cells = <0>;
-+		};
-+
+ 		};
+ 
+-		ahci: sata@1900000 {
+-			compatible = "hisilicon,hisi-ahci";
+-			reg = <0x1900000 0x10000>;
+-			interrupts = <0 70 4>;
+-			clocks = <&clock HIX5HD2_SATA_CLK>;
 +		i2c2: i2c@f8b12000 {
 +			compatible = "hisilicon,hix5hd2-i2c";
 +			reg = <0xf8b12000 0x1000>;
@@ -707,8 +1187,14 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 +			clock-frequency = <400000>;
 +			#address-cells = <1>;
 +			#size-cells = <0>;
-+		};
-+
+ 		};
+ 
+-		ir: ir@1000 {
+-			compatible = "hisilicon,hix5hd2-ir";
+-			reg = <0x001000 0x1000>;
+-			interrupts = <0 47 4>;
+-			clocks = <&clock HIX5HD2_FIXED_24M>;
+-			hisilicon,power-syscon = <&sysctrl>;
 +		i2c3: i2c@f8b13000 {
 +			compatible = "hisilicon,hix5hd2-i2c";
 +			reg = <0xf8b13000 0x1000>;
@@ -717,8 +1203,9 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 +			clock-frequency = <400000>;
 +			#address-cells = <1>;
 +			#size-cells = <0>;
-+		};
-+
+ 		};
+ 
+-		i2c0: i2c@b10000 {
 +		/*
 +		 * The fifth adapter, which this chip's vendor header names I2C
 +		 * ADC: that header gives CHIP_TYPE_hi3716cv200 I2C4_PHY_ADDR
@@ -731,49 +1218,59 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 +		 * it.
 +		 */
 +		i2c4: i2c@f8b16000 {
-+			compatible = "hisilicon,hix5hd2-i2c";
+ 			compatible = "hisilicon,hix5hd2-i2c";
+-			reg = <0xb10000 0x1000>;
+-			interrupts = <0 38 4>;
+-			clocks = <&clock HIX5HD2_I2C0_RST>;
 +			reg = <0xf8b16000 0x1000>;
 +			interrupts = <GIC_SPI 43 IRQ_TYPE_LEVEL_HIGH>;
 +			clocks = <&crg HI3716CV200_I2C4_CLK>;
 +			clock-frequency = <400000>;
-+			#address-cells = <1>;
-+			#size-cells = <0>;
-+		};
-+
+ 			#address-cells = <1>;
+ 			#size-cells = <0>;
+-			status = "disabled";
+ 		};
+ 
+-		i2c1: i2c@b11000 {
 +		/*
-+		 * The sixth adapter this chip has and the production system
-+		 * registers: the SDK calls it QAMI2C (the vendor I2C header
-+		 * gives 0xF8B17000 and the IRQ 32+44), and its /proc/interrupts
-+		 * row is hi_i2c5 at INTID 76, so SPI 44. Its clock gate is
-+		 * CRG27 bit 0 with the reset at bit 1 -- the family's sixth
-+		 * slot (drivers/clk/hisilicon/clk-hix5hd2.c:124) and the one
-+		 * pair the boot hands over held in reset along with the other
-+		 * five. Nothing is known to hang off
++		 * The sixth adapter this chip has and the production system registers: the
++		 * SDK calls it QAMI2C (the vendor I2C header gives 0xF8B17000 and the IRQ
++		 * 32+44), and its /proc/interrupts row is hi_i2c5 at INTID 76, so SPI 44. Its
++		 * clock gate is CRG27 bit 0 with the reset at bit 1 -- the CRG id table's
++		 * sixth slot (crg-hi3716cv200.c) and the one pair the boot
++		 * hands over held in reset along with the other five. Nothing is known to
++		 * hang off this bus on this package, and no consumer is described here.
 +		 */
 +		i2c5: i2c@f8b17000 {
-+			compatible = "hisilicon,hix5hd2-i2c";
+ 			compatible = "hisilicon,hix5hd2-i2c";
+-			reg = <0xb11000 0x1000>;
+-			interrupts = <0 39 4>;
+-			clocks = <&clock HIX5HD2_I2C1_RST>;
 +			reg = <0xf8b17000 0x1000>;
 +			interrupts = <GIC_SPI 44 IRQ_TYPE_LEVEL_HIGH>;
 +			clocks = <&crg HI3716CV200_I2C5_CLK>;
 +			clock-frequency = <400000>;
-+			#address-cells = <1>;
-+			#size-cells = <0>;
-+		};
-+
+ 			#address-cells = <1>;
+ 			#size-cells = <0>;
+-			status = "disabled";
+ 		};
+ 
+-		i2c2: i2c@b12000 {
+-			compatible = "hisilicon,hix5hd2-i2c";
+-			reg = <0xb12000 0x1000>;
+-			interrupts = <0 40 4>;
+-			clocks = <&clock HIX5HD2_I2C2_RST>;
 +		/*
 +		 * The two SSPs are Primecell PL022: the vendor register list is
-+		 * CR0/CR1/DR/SR/CPSR/IMSC/RIS/MIS/ICR plus the two FIFO
-+		 * thresholds at 0x28/0x2c, and the bases are SPI0 0xf8b1a000
-+		 * with SPI1 0xf8007000 for this chip -- the other branch of
-+		 * that #ifdef is the cv100/cv200_a pair at 0xf8b1b000. The
-+		 * interrupts are the vendor's SPI0_IRQ (32+45) and SPI1_IRQ
-+		 * (32+46), which are already GIC INTIDs, so they are SPI 45 and
-+		 * 46 here.
++		 * CR0/CR1/DR/SR/CPSR/IMSC/RIS/MIS/ICR plus the two FIFO thresholds at
++		 * 0x28/0x2c, and the bases are SPI0 0xf8b1a000 with SPI1 0xf8007000 for this
++		 * chip -- the other branch of that #ifdef is the cv100/cv200_a pair at
++		 * 0xf8b1b000. The interrupts are the vendor's SPI0_IRQ (32+45) and SPI1_IRQ
++		 * (32+46), which are already GIC INTIDs, so they are SPI 45 and 46 here.
 +		 *
-+		 * The same clock id feeds both names because CRG28 has one gate
-+		 * per port and no separate APB gate: sspclk is what the driver
-+		 * asks for and apb_pclk is the binding's second name for the
-+		 * same access.
++		 * The same clock id feeds both names because CRG28 has one gate per port and
++		 * no separate APB gate: sspclk is what the driver asks for and apb_pclk is
++		 * the binding's second name for the same access.
 +		 *
 +		 */
 +		ssp0: spi@f8b1a000 {
@@ -783,10 +1280,16 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 +			clocks = <&crg HI3716CV200_SSP0_CLK>,
 +				 <&crg HI3716CV200_SSP0_CLK>;
 +			clock-names = "sspclk", "apb_pclk";
-+			#address-cells = <1>;
-+			#size-cells = <0>;
-+		};
-+
+ 			#address-cells = <1>;
+ 			#size-cells = <0>;
+-			status = "disabled";
+ 		};
+ 
+-		i2c3: i2c@b13000 {
+-			compatible = "hisilicon,hix5hd2-i2c";
+-			reg = <0xb13000 0x1000>;
+-			interrupts = <0 41 4>;
+-			clocks = <&clock HIX5HD2_I2C3_RST>;
 +		ssp1: spi@f8007000 {
 +			compatible = "arm,pl022", "arm,primecell";
 +			reg = <0xf8007000 0x1000>;
@@ -794,10 +1297,16 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 +			clocks = <&crg HI3716CV200_SSP1_CLK>,
 +				 <&crg HI3716CV200_SSP1_CLK>;
 +			clock-names = "sspclk", "apb_pclk";
-+			#address-cells = <1>;
-+			#size-cells = <0>;
-+		};
-+
+ 			#address-cells = <1>;
+ 			#size-cells = <0>;
+-			status = "disabled";
+ 		};
+ 
+-		i2c4: i2c@b16000 {
+-			compatible = "hisilicon,hix5hd2-i2c";
+-			reg = <0xb16000 0x1000>;
+-			interrupts = <0 43 4>;
+-			clocks = <&clock HIX5HD2_I2C4_RST>;
 +		/*
 +		 * The IR receiver block is the same IP as the one the in-tree
 +		 * ir-hix5hd2 driver already drives: IR_IO_BASE 0xf8001000 with
@@ -913,7 +1422,8 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 +		 * The USB2 device controller. The block is a Synopsys DWC2
 +		 * core: dwc2 binds to it, reads the endpoint count, the fifo
 +		 * split and the SPRAM depth out of the hardware and registers a
-+		 * UDC.
++		 * UDC. The vendor system wraps the same window in its private
++		 * hiudc driver.
 +		 */
 +		usb4: usb@f98c0000 {
 +			compatible = "snps,dwc2";
@@ -990,18 +1500,41 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 +			resets = <&crg 0x60 4>;
 +			nand-ecc-strength = <8>;
 +			nand-ecc-step-size = <1024>;
-+			#address-cells = <1>;
-+			#size-cells = <0>;
+ 			#address-cells = <1>;
+ 			#size-cells = <0>;
 +		};
 +
 +		/*
 +		 * The two DesignWare MSH hosts the vendor calls SDIO0 and SDIO1
++		 * (drivers/mmc/host/himciv200/, CONFIG_HIMCIV200_SDIO{0,1}_IOBASE).
++		 * Both windows decode: writing 0x200 then 0x2AA to BLKSIZ (0x1c)
++		 * reads back two distinct values, and VERID (0x6c) says 0x5342250A
++		 * on both. Under dw_mmc a host gets to CMD0 completing clean and
++		 * every response-bearing command ending CMD_DONE|RTO with all-zero
++		 * response words while the block is powered, clocked and
++		 *   issuing --
++		 * the bus has nothing to answer, and the vendor system's own boot
++		 * log on this board reports "eMMC/MMC/SD Device NOT detected!" for
++		 * both hosts. Neither host has a card here, so both are described
++		 * and left disabled, and enabling one is a one-property change for
++		 * a variant that fits an eMMC or a slot with a card in it.
 +		 *
++		 * The interrupt cells are the two hi_mci lines the vendor
++		 * system reports at INTID 66 and 67, less the SPI offset; the
++		 * 67 one is confirmed by this driver's own handler counting.
++		 * HCON (0x70) reads 0x00E44C81, so bits 17..16 select the
++		 * block's internal DMA manager and no external DMA is on this
++		 * path -- the on-chip DMAC chain-transfer problem is not a
++		 * dependency of the card.
 +		 *
-+		 *
-+		 *
-+		 *
-+		 *
++		 * CRG39/CRG40 carry, next to the gate, the card-clock select
++		 * (bits 8..9: 75, 100, 50, 24 MHz) and the sample/driver phase
++		 * fields (the vendor host driver). The clock provider exposes
++		 * one id per host covering both enable bits, so "biu" and "ciu"
++		 * name the same cell -- which is also all the dw-mshc binding
++		 * allows (synopsys-dw-mshc.yaml: clocks minItems/maxItems 2,
++		 * names "biu" and "ciu"). The card clock dw_mmc divides is the
++		 * rate that id reports.
 +		 */
 +		sdio0: mmc@f9820000 {
 +			compatible = "snps,dw-mshc";
@@ -1014,16 +1547,20 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 +			max-frequency = <50000000>;
 +			cap-sd-highspeed;
 +			/*
-+			 * broken-cd, not non-removable: a card sits in the slot
-+			 * while dw_mci_get_cd() -- !(CDETECT & BIT(0)),
-+			 * dw_mmc.c:897 -- keeps answering "absent", so the core
-+			 * would never even try to initialise it. The detect
-+			 * line is therefore not usable, which is exactly what
-+			 * this property means, and polling on a slot a human
-+			 * can empty is the honest description; non-removable
-+			 * would instead claim the card can never leave.
++			 * No card-detect mechanism is usable on this slot: the
++			 * native CDETECT (SDMMC_CDETECT 0x50, dw_mmc.h:302)
++			 * reads bit0 = 0 with the slot empty -- i.e. "present"
++			 * under dw_mci_get_cd()'s !(CDETECT & BIT(0))
++			 * (dw_mmc.c:897) -- and nothing distinguishes an
++			 * inserted card, so polling (broken-cd) would drive an
++			 * initialise attempt on the empty slot once a second,
++			 * an endless command-timeout flood on the console
++			 * (measured 2026-11-21; the empty-slot CDETECT = 0
++			 * reading is the same on the 2026-10-22 bringup line).
++			 * Without broken-cd the core scans once at boot and
++			 * goes quiet; a card inserted before power-on
++			 * enumerates, later insert/remove goes undetected.
 +			 */
-+			broken-cd;
 +			status = "okay";
 +		};
 +
@@ -1051,18 +1588,26 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 +			 */
 +			no-1-8-v;
 +			/*
-+			 * Left disabled. The production system's /proc/mtd
-+			 * names `block2mtd: /dev/block/mmcblk0p3`, but that
-+			 * line is an artifact of that image's own init -- its
-+			 * /proc/cmdline has no block2mtd= -- and the same
-+			 * system's boot log reports no device on this host with
-+			 * both hi_mci interrupt rows at zero. Enabling it would
-+			 * add a stream of command timeouts to every boot for no
++			 * Left disabled. The production system's /proc/mtd names
++			 * `block2mtd: /dev/block/mmcblk0p3`, but that line is
++			 *   an artifact
++			 * of that image's own init -- its /proc/cmdline has no
++			 * block2mtd= -- and the same system's boot log reports
++			 *   no device
++			 * on this host with both hi_mci interrupt rows at zero.
++			 *   Enabling it
++			 * would add a stream of command timeouts to every boot
++			 *   for no
 +			 * device.
 +			 */
-+			status = "disabled";
-+		};
-+
+ 			status = "disabled";
+ 		};
+ 
+-		i2c5: i2c@b17000 {
+-			compatible = "hisilicon,hix5hd2-i2c";
+-			reg = <0xb17000 0x1000>;
+-			interrupts = <0 44 4>;
+-			clocks = <&clock HIX5HD2_I2C5_RST>;
 +		/*
 +		 * The two MACs of the gigabit switch fabric: port 1 is the one
 +		 * wired to the Hi3620 side of this board (the vendor fastboot
@@ -1072,10 +1617,11 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 +		 * REC_FILT_CONTROL 0x64, RX_FQ_* 0x500+ match the vendor
 +		 * fastboot's MAC register list one for one, so no new driver is
 +		 * needed. The interrupt is the gmac line the vendor system's
-+		 * own /proc/interrupts reports, 103 for gmac0 and 104 for
-+		 * gmac1, i.e. SPI 71/72. The vendor machine header is not
-+		 * usable as a table for this chip -- it puts INTNR_ETH at 32 +
-+		 * 51 = 83 and gives I2C2/I2C3 the same numbers as I2C0/I2C1.
++		 * own /proc/interrupts reports (103 for gmac0, 104 for gmac1:
++		 * the vendor system's own table dump), i.e. SPI 71/72. The
++		 * vendor machine header is not usable as a table for this chip
++		 * -- it puts INTNR_ETH at 32 + 51 = 83 and gives I2C2/I2C3 the
++		 * same numbers as I2C0/I2C1.
 +		 *
 +		 * Port 0 is where the PHY actually hangs: a single-command MDIO
 +		 * read of address 1 register 2 issued to 0xf98403c0 answers at
@@ -1104,8 +1650,8 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 +			local-mac-address = [00 07 83 02 1a 28];
 +			phy-mode = "mii";
 +			phy-handle = <&phy0>;
-+			#address-cells = <1>;
-+			#size-cells = <0>;
+ 			#address-cells = <1>;
+ 			#size-cells = <0>;
 +
 +			phy0: ethernet-phy@1 {
 +				reg = <1>;
@@ -1136,13 +1682,16 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 +			clock-names = "mac_core";
 +			/*
 +			 * CRG51 bit 11 is gsf_mac1_srst_req, so it is the
-+			 * interface reset and not the core one. The port reset
-+			 * is bit 9 (gsf_p1_srst_req) and stays unowned: holding
-+			 * that pair across a reopen stopped both directions on
-+			 * this board.
++			 * interface reset and not the core one; the core
++			 * reset the driver takes as "mac_core" is the port
++			 * reset bit 9 (gsf_p1_srst_req) -- measured to clear
++			 * the queue pointers on close and to come back up on
++			 * the next open. Holding either pair across a reopen
++			 * stopped both directions on this board, so the
++			 * driver only ever pulses them.
 +			 */
-+			resets = <&crg 0xcc 11>;
-+			reset-names = "mac_ifc";
++			resets = <&crg 0xcc 11>, <&crg 0xcc 9>;
++			reset-names = "mac_ifc", "mac_core";
 +			/*
 +			 * the MAC the fastboot programs into SA_LOW/SA_HIGH for
 +			 * this port
@@ -1249,8 +1798,8 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 +			clock-names = "vdec";
 +			resets = <&crg 0x78 4>, <&crg 0x78 6>;
 +			reset-names = "global", "vdm";
-+			status = "disabled";
-+		};
+ 			status = "disabled";
+ 		};
 +
 +		/*
 +		 * The video encoder, present on silicon: read back at fastboot,
@@ -1326,8 +1875,9 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 +		 * 0x9334 at 0xf8ce0008, i.e. byte offset 4 * register number.
 +		 * The reset bits are the ones the mv100 node uses: CRG67[9]
 +		 * hdmitx_ctrl_srst_req, CRG67[8] hdmitx_ctrl_bus_srst_req and
-+		 * CRG68[4] hdmitx_phy_srst_req. The transmitter also exports
-+		 * the HDMI audio codec DAI.
++		 * CRG68[4] hdmitx_phy_srst_req. The block's interrupt is INTID
++		 * 88 + 32, but the vendor HDMI glue polls HPD instead. The
++		 * transmitter also exports the HDMI audio codec DAI.
 +		 */
 +		hdmi: hdmi@f8ce0000 {
 +			compatible = "hisilicon,hi3716cv200-hdmi";
@@ -1423,5 +1973,5 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 +				sound-dai = <&aiao 3>;
 +			};
 +		};
-+	};
-+};
+ 	};
+ };

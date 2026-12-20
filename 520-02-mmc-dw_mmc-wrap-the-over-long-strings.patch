@@ -24,7 +24,7 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
  				__func__);
  			goto ciu_out;
  		}
-@@ -3125,7 +3126,8 @@ static int dw_mci_parse_dt(struct dw_mci
+@@ -3123,7 +3124,8 @@ static int dw_mci_parse_dt(struct dw_mci
  
  	if (!host->fifo_depth && device_property_read_u32(dev, "fifo-depth", &host->fifo_depth))
  		dev_info(dev,
