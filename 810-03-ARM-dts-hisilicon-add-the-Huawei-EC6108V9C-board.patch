@@ -23,8 +23,8 @@ Signed-off-by: Hongfu Yang <yanghf_0@126.com>
 Signed-off-by: David Yang <mmyangfl@gmail.com>
 ---
  arch/arm/boot/dts/hisilicon/Makefile          |   3 +-
- .../dts/hisilicon/hi3798mv100-ec6108v9c.dts   | 452 ++++++++++++++++++
- 2 files changed, 454 insertions(+), 1 deletion(-)
+ .../dts/hisilicon/hi3798mv100-ec6108v9c.dts   | 448 ++++++++++++++++++
+ 2 files changed, 450 insertions(+), 1 deletion(-)
  create mode 100644 arch/arm/boot/dts/hisilicon/hi3798mv100-ec6108v9c.dts
 
 --- a/arch/arm/boot/dts/hisilicon/Makefile
@@ -37,11 +37,11 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 +	hi3519-demb.dtb \
 +	hi3798mv100-ec6108v9c.dtb
  dtb-$(CONFIG_ARCH_HIX5HD2) += \
- 	hisi-x5hd2-dkb.dtb
- dtb-$(CONFIG_ARCH_SD5203) += \
+ 	hisi-x5hd2-dkb.dtb \
+ 	hi3716cv200-ar513w.dtb
 --- /dev/null
 +++ b/arch/arm/boot/dts/hisilicon/hi3798mv100-ec6108v9c.dts
-@@ -0,0 +1,452 @@
+@@ -0,0 +1,448 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 +/*
 + * Copyright (c) 2023 David Yang
@@ -436,10 +436,6 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 +	status = "okay";
 +};
 +
-+&vdec {
-+	memory-region = <&media_cma>;
-+	status = "okay";
-+};
 +&vdec {
 +	memory-region = <&media_cma>;
 +	status = "okay";

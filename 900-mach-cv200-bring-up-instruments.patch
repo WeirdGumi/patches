@@ -14,9 +14,9 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 
 --- a/arch/arm/mach-hisi/Kconfig
 +++ b/arch/arm/mach-hisi/Kconfig
-@@ -66,6 +66,17 @@ config ARCH_HI3716CV200
- 	  written and never counts, and the per-CPU clock events come from the
- 	  SP804 channels instead.
+@@ -55,6 +55,17 @@ config ARCH_HIX5HD2
+ 	help
+ 	  Support for Hisilicon HIX5HD2 SoC family
  
 +config HISTB_CV200_PMUDUMP
 +	bool "Hi3716CV200 CPU PMU debugfs dump (bench only)"
